@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using System.Runtime.Loader;
 
 namespace Pr2.ModulesAndDi.Core;
 
@@ -12,6 +13,37 @@ public static class ModuleCatalog
             .Where(t => typeof(IAppModule).IsAssignableFrom(t))
             .Select(t => (IAppModule)Activator.CreateInstance(t)!)
             .ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
+
+        return modules;
+    }
+
+    public static IReadOnlyDictionary<string, IAppModule> DiscoverFromDirectory(string directoryPath)
+    {
+        var modules = new Dictionary<string, IAppModule>(StringComparer.OrdinalIgnoreCase);
+
+        if (!Directory.Exists(directoryPath))
+            return modules;
+
+        var dllFiles = Directory.GetFiles(directoryPath, "*.dll", SearchOption.TopDirectoryOnly);
+
+        foreach (var dllPath in dllFiles)
+        {
+            try
+            {
+                var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dllPath);
+                var discoveredModules = DiscoverFromAssembly(assembly);
+
+                foreach (var kvp in discoveredModules)
+                {
+                    if (!modules.ContainsKey(kvp.Key))
+                        modules[kvp.Key] = kvp.Value;
+                }
+            }
+            catch
+            {
+                // Пропускаем DLL, которые не являются модулями или не загружаются
+            }
+        }
 
         return modules;
     }

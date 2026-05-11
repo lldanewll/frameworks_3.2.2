@@ -9,8 +9,21 @@ var configuration = new ConfigurationBuilder()
 
 var enabled = configuration.GetSection("Modules").Get<string[]>() ?? Array.Empty<string>();
 
+// Обнаружение модулей из текущей сборки
 var discovered = ModuleCatalog.DiscoverFromAssembly(Assembly.GetExecutingAssembly());
-var ordered = ModuleCatalog.BuildExecutionOrder(discovered, enabled);
+
+// Обнаружение модулей из внешней папки modules
+var modulesPath = Path.Combine(AppContext.BaseDirectory, "modules");
+var externalModules = ModuleCatalog.DiscoverFromDirectory(modulesPath);
+
+// Объединение модулей
+var allModules = new Dictionary<string, IAppModule>(discovered, StringComparer.OrdinalIgnoreCase);
+foreach (var kvp in externalModules)
+{
+    allModules[kvp.Key] = kvp.Value;
+}
+
+var ordered = ModuleCatalog.BuildExecutionOrder(allModules, enabled);
 
 var services = new ServiceCollection();
 
